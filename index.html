@@ -199,31 +199,82 @@
     }
 
     const DEFAULT_LOOKUP = [
+      // Core IRS & Government Payers
       { abbr: 'SOCI SECU ADMI', full: 'Social Security Administration' },
-      { abbr: 'RIDG SAVI BAN', full: 'Ridgewood Savings Bank' },
       { abbr: 'NY OFFI O TH STAT COMP', full: 'New York State Office of the State Comptroller' },
-      { abbr: 'CITIBANK', full: 'Citibank, N.A.' },
-      { abbr: 'CITI BAN', full: 'Citibank, N.A.' },
-      { abbr: 'JPMORGAN CHAS', full: 'JPMorgan Chase Bank, N.A.' },
-      { abbr: 'CHASE BAN', full: 'JPMorgan Chase Bank, N.A.' },
+      { abbr: 'NE YOR STAT DIVI O TH LOTT', full: 'New York State Division of the Lottery' },
+
+      // Banks & Credit Unions (User Office Master List)
+      { abbr: 'NE YO COMM BAN', full: 'New York Community Bank' },
+      { abbr: 'NEW YORK COMM', full: 'New York Community Bank' },
+      { abbr: 'APPLE BANK FO SAVI', full: 'Apple Bank For Savings' },
+      { abbr: 'APPLE BANK', full: 'Apple Bank For Savings' },
+      { abbr: 'JPMO CHAS BANK N.A', full: 'JP Morgan Chase Bank N.A' },
+      { abbr: 'JPMORGAN CHAS', full: 'JP Morgan Chase Bank N.A' },
+      { abbr: 'CHASE BAN', full: 'JP Morgan Chase Bank N.A' },
+      { abbr: 'CITI N.A', full: 'CitiBank N.A' },
+      { abbr: 'CITIBANK', full: 'CitiBank N.A' },
+      { abbr: 'CITI BAN', full: 'CitiBank N.A' },
+      { abbr: 'HAN BAN', full: 'Hanover Community Bank' },
+      { abbr: 'FLUSH BAN', full: 'Flushing Savings Bank' },
+      { abbr: 'FLUSHING BAN', full: 'Flushing Savings Bank' },
+      { abbr: 'FIRS CENT SAVI BAN', full: 'First Central Savings Bank' },
+      { abbr: 'FLAG BAN N.A', full: 'Flagstar Bank N.A' },
+      { abbr: 'FLAGSTAR', full: 'Flagstar Bank N.A' },
+      { abbr: 'HSB BAN USA N.A', full: 'HSBC Bank USA N.A' },
+      { abbr: 'HSBC BANK', full: 'HSBC Bank USA N.A' },
+      { abbr: 'CAPI ON N.A', full: 'Capital One Bank N.A' },
+      { abbr: 'CAPITAL ONE', full: 'Capital One Bank N.A' },
+      { abbr: 'WEB BAN', full: 'Webster Bank' },
+      { abbr: 'RIDG SAVI BAN', full: 'Ridgewood Savings Bank' },
+      { abbr: 'MASP FEDE SAVI & LOA', full: 'Maspeth Federal Savings & Loan Association' },
+      { abbr: 'MANU AN TRAD', full: 'Manufacturers and Traders Trust Company' },
+      { abbr: 'M&T BANK', full: 'Manufacturers and Traders Trust Company' },
+      { abbr: 'VALL NATI BAN', full: 'Valley National Bank' },
+      { abbr: 'SANT BANK N.A', full: 'Santander Bank N.A' },
+      { abbr: 'SANTANDER', full: 'Santander Bank N.A' },
       { abbr: 'BANK OF AMER', full: 'Bank of America, N.A.' },
       { abbr: 'WELLS FARG', full: 'Wells Fargo Bank, N.A.' },
       { abbr: 'TD BANK', full: 'TD Bank, N.A.' },
-      { abbr: 'CAPITAL ONE', full: 'Capital One, N.A.' },
-      { abbr: 'APPLE BANK', full: 'Apple Bank for Savings' },
-      { abbr: 'FLUSHING BAN', full: 'Flushing Bank' },
-      { abbr: 'NEW YORK COMM', full: 'New York Community Bank' },
-      { abbr: 'FLAGSTAR', full: 'Flagstar Bank, N.A.' },
-      { abbr: 'SANTANDER', full: 'Santander Bank, N.A.' },
-      { abbr: 'HSBC BANK', full: 'HSBC Bank USA, N.A.' },
       { abbr: 'PNC BANK', full: 'PNC Bank, N.A.' },
-      { abbr: 'M&T BANK', full: 'M&T Bank' },
+
+      // Brokerages, Insurers, Pensions & Custodians
+      { abbr: 'STONE FINA IN C F', full: 'Stone Financial Clearing & Futures' },
+      { abbr: 'STON', full: 'Stone Financial' },
+      { abbr: 'DELA FUND B MACQ', full: 'Delaware Fund By Macquire' },
+      { abbr: 'NATI FINA SERV LL', full: 'National Financial Service LLC' },
+      { abbr: 'TH UNIT STAT LIF INSU COMP', full: 'The United States Life Insurance Company' },
+      { abbr: 'TH UNIT STAT LIF INSUR COMP', full: 'The United States Life Insurance Company' },
+      { abbr: 'UB FINA SERV INC', full: 'UBS Financial Services Inc.' },
+      { abbr: 'MERR LYNCH PIER FENN & SMIT I', full: 'Merrill Lynch, Pierce, Fenner & Smith Incorporated' },
+      { abbr: 'MERR LYCH A CUST', full: 'Merrill Lynch As Custodian' },
+      { abbr: 'MERRILL LYN', full: 'Merrill Lynch' },
+      { abbr: 'NE YOR LID INSU AN ANNU COR', full: 'New York Life Insurance and Annuity Corporation' },
+      { abbr: 'GENW LIFE INS C O N', full: 'Genworth Life and Annuity Insurance Company' },
+      { abbr: 'MORG STAN SMITH BARN LL', full: 'Morgan Stanley Smith Barney LLC' },
+      { abbr: 'MORGAN STAN', full: 'Morgan Stanley' },
+      { abbr: 'PROT LIFE AN ANNU INSU C', full: 'Protective Life and Annuity Insurance Company' },
+      { abbr: 'RB CAPI MARK LL', full: 'Royal Bank of Canada Capital Markets, LLC' },
+      { abbr: 'DIVI GROW TE T ROWE PRICE SERVICES IN 1749', full: 'T. Rowe Price Dividend Growth' },
+      { abbr: 'SBL US LIFE INSU COMP INC', full: 'SBLI USA Life Insurance Company, Inc.' },
+      { abbr: 'BN MELL NE YOR TA EXEM BON', full: 'BNY Mellon New York Tax-Exempt Bond Fund' },
+      { abbr: 'BN MELL SHAR SERV', full: 'BNY Mellon Shareowner Services' },
+      { abbr: 'BUIL SERV 32B PEN FUN', full: 'Building Service 32BJ Pension Fund' },
       { abbr: 'FIDELITY', full: 'Fidelity Investments' },
       { abbr: 'VANGUARD', full: 'The Vanguard Group' },
       { abbr: 'CHARLES SCHW', full: 'Charles Schwab & Co., Inc.' },
-      { abbr: 'MERRILL LYN', full: 'Merrill Lynch' },
-      { abbr: 'MORGAN STAN', full: 'Morgan Stanley' },
       { abbr: 'COMPUTERSHAR', full: 'Computershare' },
+
+      // Municipal Bonds & Stocks
+      { abbr: 'NEW YOR NY CIT MUN WTR RV', full: 'New York NY City Municipal Water Revenue Vehicle' },
+      { abbr: 'NEW YOR NY CIT MUN WTR SHH', full: 'New York NY City Municipal Water Series HH' },
+      { abbr: 'NEW YOR ST DORM AUTH ST SUPP T RB', full: 'New York State Dormitory Authority State Supported Sales Tax Revenue Bond' },
+      { abbr: 'NEW YORK ST DORM AUTH ST ST R A', full: 'New York State Dormitory Authority Sales Tax Revenue Series A' },
+      { abbr: 'NEW YOR CIT TRANS SA', full: 'New York City Transit Series A' },
+      { abbr: 'NEW YOR NY NY FOR PRE I', full: 'New York NY for Previous Issues' },
+      { abbr: 'TRIBORO TB TUNNE A NY GEN R B SA', full: 'Triborough Bridge and Tunnel Authority, New York, General Revenue Bonds, Series A' },
+      { abbr: 'NEW YOR CIT TRANS BMT NY DIV SUB B RV', full: 'New York NY City Transit BMT Division Subdivision B1 Revenue Vehicle' },
+      { abbr: 'NEW YOR ST ENVIRON FAC CORP ST CLEAN WTR & DRI WTR RB S B', full: 'New York State Environmental Facilities Corporation, State Clean Water and Drinking Water Revenue Bonds, Series B' },
       { abbr: 'HARTFORD FINANCIAL', full: 'The Hartford Financial Services Group, Inc.' },
       { abbr: 'HOST HOTELS & RESOR', full: 'Host Hotels & Resorts, Inc.' }
     ];
@@ -247,19 +298,26 @@
     let nextId = 100;
 
     function loadLookup() {
+      const defaults = DEFAULT_LOOKUP.map(item => ({ ...item }));
       try {
-        const saved = localStorage.getItem('irps_lookup_v1');
+        const saved = localStorage.getItem('irps_lookup_v2');
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const seen = new Set(parsed.map(x => String(x.abbr || '').toUpperCase().trim()));
+            for (const d of defaults) {
+              if (!seen.has(d.abbr.toUpperCase().trim())) parsed.push(d);
+            }
+            return parsed;
+          }
         }
       } catch (e) {}
-      return DEFAULT_LOOKUP.map(item => ({ ...item }));
+      return defaults;
     }
 
     function saveLookup() {
       try {
-        localStorage.setItem('irps_lookup_v1', JSON.stringify(lookupTable));
+        localStorage.setItem('irps_lookup_v2', JSON.stringify(lookupTable));
       } catch (e) {}
     }
 
@@ -282,12 +340,24 @@
       return String(str || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
+    function matchLookupEntry(upperText, entry) {
+      if (!entry || !entry.abbr) return false;
+      const needle = entry.abbr.replace(/\s+/g, ' ').trim().toUpperCase();
+      if (!needle) return false;
+      if (needle.length <= 4) {
+        const esc = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return new RegExp('(^|\\b)' + esc + '(\\b|$)').test(upperText);
+      }
+      return upperText.includes(needle);
+    }
+
     function expandName(raw) {
       const cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
       if (!cleaned) return '';
       const upper = cleaned.toUpperCase();
-      for (const entry of lookupTable) {
-        if (entry.abbr && upper.includes(entry.abbr.toUpperCase())) {
+      const sorted = [...lookupTable].sort((a, b) => (b.abbr || '').length - (a.abbr || '').length);
+      for (const entry of sorted) {
+        if (matchLookupEntry(upper, entry)) {
           return entry.full;
         }
       }
@@ -343,9 +413,10 @@
       }
 
       function matchKnownLookup(txt) {
-        const upper = String(txt || '').toUpperCase();
-        for (const entry of lookupTable) {
-          if (entry.abbr && upper.includes(entry.abbr.toUpperCase())) {
+        const upper = String(txt || '').replace(/\s+/g, ' ').trim().toUpperCase();
+        const sorted = [...lookupTable].sort((a, b) => (b.abbr || '').length - (a.abbr || '').length);
+        for (const entry of sorted) {
+          if (matchLookupEntry(upper, entry)) {
             return entry.full;
           }
         }
