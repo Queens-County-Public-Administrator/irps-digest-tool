@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IRPS to Excel Digest Tool</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    .drop-active { border-color: #1b365d !important; background-color: #eff6ff !important; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <!-- Header -->
+  <header class="bg-[#1B365D] text-white shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold tracking-tight">IRPS to Excel Digest Tool</h1>
+        <p class="text-xs sm:text-sm text-slate-200">Convert scanned IRS Wage &amp; Income Transcripts into your Estate Excel template directly in Microsoft Edge</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnDownloadXlsx" class="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-sm px-4 py-2 rounded-lg shadow-sm transition flex items-center gap-2 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/></svg>
+          Download Excel (.xlsx)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm px-4 py-3 rounded-lg shadow-lg text-sm font-medium text-white transition-all"></div>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- Top Controls: Decedent Name + Navigation Tabs -->
+    <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 flex-1">
+        <label for="decedentName" class="text-sm font-semibold text-slate-700 whitespace-nowrap">Estate / Tab Name:</label>
+        <input id="decedentName" type="text" value="IRPS Digest" placeholder="e.g., John Doe Estate"
+               class="w-full sm:max-w-xs border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B365D]" />
+        <span class="text-xs text-slate-500">SSNs are automatically excluded</span>
+      </div>
+      <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-lg self-start md:self-auto">
+        <button id="tabBtnDigest" class="tab-btn px-3 py-1.5 rounded-md text-sm font-semibold bg-white text-[#1B365D] shadow-sm cursor-pointer">Digest &amp; Upload</button>
+        <button id="tabBtnLookup" class="tab-btn px-3 py-1.5 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer">Name Lookup Table</button>
+        <button id="tabBtnPaste" class="tab-btn px-3 py-1.5 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer">Paste Text</button>
+      </div>
+    </div>
+
+    <!-- TAB 1: Digest & Upload -->
+    <section id="panelDigest" class="space-y-6">
+      <!-- Upload Dropzone -->
+      <div id="dropZone" class="bg-white border-2 border-dashed border-slate-300 rounded-xl p-6 text-center transition hover:border-[#1B365D] cursor-pointer">
+        <input id="pdfInput" type="file" accept=".pdf,application/pdf" class="hidden" />
+        <div class="flex flex-col items-center gap-2">
+          <div class="w-11 h-11 rounded-full bg-slate-100 flex items-center justify-center text-[#1B365D]">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+          </div>
+          <p class="text-sm sm:text-base font-semibold text-slate-800">Drop a scanned IRPS PDF here, or click to select a file</p>
+          <p class="text-xs text-slate-500">Runs directly in Microsoft Edge (no Word, no Adobe, no Excel macros). Supports both digital and scanned PDFs.</p>
+        </div>
+        <!-- Progress Bar -->
+        <div id="progressBox" class="hidden mt-4 max-w-md mx-auto">
+          <div class="flex justify-between text-xs font-medium text-slate-600 mb-1">
+            <span id="progressLabel">Starting OCR...</span>
+            <span id="progressPct">0%</span>
+          </div>
+          <div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+            <div id="progressBar" class="bg-[#1B365D] h-2 rounded-full transition-all duration-200" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Summary KPI Strip -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Records Extracted</div>
+          <div id="kpiCount" class="text-2xl font-bold text-[#1B365D] mt-1">0</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Tax Years Covered</div>
+          <div id="kpiYears" class="text-2xl font-bold text-[#1B365D] mt-1">—</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Grand Total (All Forms)</div>
+          <div id="kpiTotal" class="text-2xl font-bold text-emerald-700 mt-1">$0.00</div>
+        </div>
+      </div>
+
+      <!-- Editable Caseworker Bank & Asset Summary -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-4 py-3.5 border-b border-slate-200 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base font-bold text-[#1B365D]">Bank &amp; Asset Summary (Editable)</h2>
+              <span id="summaryStatusBadge" class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Auto-Synced</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">Quick overview of where the money was held. Edit any cell, add notes, or remove rows—included as a "Bank Summary" tab in your Excel download.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnAddSummaryRow" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer">+ Add Bank</button>
+            <button id="btnSyncSummary" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer">Sync from Digest</button>
+            <button id="btnCopySummary" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#1B365D] hover:bg-slate-800 text-white cursor-pointer">Copy Summary</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 border-b border-slate-200 text-xs uppercase tracking-wider">
+                <th class="py-2.5 px-3 text-left font-semibold min-w-[220px]">Bank / Institution</th>
+                <th class="py-2.5 px-3 text-left font-semibold w-36">Account Last 4(s)</th>
+                <th class="py-2.5 px-3 text-left font-semibold min-w-[170px]">Years &amp; Forms</th>
+                <th class="py-2.5 px-3 text-right font-semibold w-32">Total Reported</th>
+                <th class="py-2.5 px-3 text-left font-semibold min-w-[190px]">Caseworker Notes</th>
+                <th class="py-2.5 px-2 text-center font-semibold w-16">Action</th>
+              </tr>
+            </thead>
+            <tbody id="summaryBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Toolbar above Table -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <h2 class="text-base font-bold text-slate-800">Digest Preview (Template Match)</h2>
+          <span id="dataSourceBadge" class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-blue-50 text-[#1B365D] border border-blue-200">Sample PDF Loaded</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnAddRow" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer">+ Add Entry</button>
+          <button id="btnReapplyLookup" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer">Re-Apply Name Lookup</button>
+          <button id="btnLoadSample" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer">Reload Sample</button>
+          <button id="btnClearAll" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 cursor-pointer">Clear All</button>
+        </div>
+      </div>
+
+      <!-- Inline Add Entry Form (Hidden by default) -->
+      <div id="addRowForm" class="hidden bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+        <div class="text-sm font-semibold text-slate-800 mb-3">Add Manual IRPS Entry</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <input id="newYear" type="text" placeholder="Year (e.g. 2025)" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm" />
+          <select id="newForm" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white">
+            <option value="SSA-1099">SSA-1099</option>
+            <option value="1099-INT">1099-INT</option>
+            <option value="1099-DIV">1099-DIV</option>
+            <option value="1099-B">1099-B</option>
+            <option value="1099-R">1099-R</option>
+            <option value="1099-MISC">1099-MISC</option>
+            <option value="1099-NEC">1099-NEC</option>
+            <option value="W-2">W-2</option>
+            <option value="5498">5498</option>
+          </select>
+          <input id="newBank" type="text" placeholder="Bank / Payer Name" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm lg:col-span-2" />
+          <input id="newAcct" type="text" maxlength="4" placeholder="Last 4 (optional)" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm" />
+          <input id="newAmount" type="number" step="0.01" placeholder="Amount ($)" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm" />
+        </div>
+        <div class="mt-3 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+          <input id="newStock" type="text" placeholder="Stock Sold (optional, e.g. 29 Shares - The Hartford Financial Services Group, Inc.)" class="flex-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm" />
+          <div class="flex gap-2">
+            <button id="btnSaveNewRow" class="px-4 py-1.5 rounded-lg bg-[#1B365D] hover:bg-slate-800 text-white text-sm font-semibold cursor-pointer">Add</button>
+            <button id="btnCancelNewRow" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 text-sm hover:bg-slate-50 cursor-pointer">Cancel</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Digest Table -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+        <table class="w-full text-sm border-collapse">
+          <thead>
+            <tr class="bg-[#1B365D] text-white">
+              <th class="py-3 px-4 text-left font-semibold">Banks Listed:</th>
+              <th class="py-3 px-4 text-center font-semibold w-36">Account Last 4:</th>
+              <th class="py-3 px-4 text-right font-semibold w-36">Amount:</th>
+              <th class="py-3 px-4 text-left font-semibold">Stock Sold:</th>
+              <th class="py-3 px-3 text-center font-semibold w-16">Action</th>
+            </tr>
+          </thead>
+          <tbody id="digestBody" class="divide-y divide-slate-200"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 2: Name Lookup Table -->
+    <section id="panelLookup" class="hidden space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div>
+          <h2 class="text-base font-bold text-slate-800">IRS Abbreviation Lookup Table</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Add abbreviated bank, brokerage, or stock names from IRS transcripts so they automatically expand to full official names in your Excel file. Saved in your browser.</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <input id="lookupAbbr" type="text" placeholder="IRS Abbreviated Text (e.g. RIDG SAVI BAN)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          <input id="lookupFull" type="text" placeholder="Full Official Name (e.g. Ridgewood Savings Bank)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm sm:col-span-2" />
+          <button id="btnAddLookup" class="bg-[#1B365D] hover:bg-slate-800 text-white text-sm font-semibold rounded-lg px-4 py-2 cursor-pointer">Add Mapping</button>
+        </div>
+        <div class="overflow-x-auto border border-slate-200 rounded-lg">
+          <table class="w-full text-sm border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                <th class="py-2.5 px-4 text-left font-semibold">IRS Abbreviated Text</th>
+                <th class="py-2.5 px-4 text-left font-semibold">Full Official Name</th>
+                <th class="py-2.5 px-3 text-center font-semibold w-20">Remove</th>
+              </tr>
+            </thead>
+            <tbody id="lookupBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Paste Raw Text -->
+    <section id="panelPaste" class="hidden space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-800">Paste Raw IRPS Transcript Text</h2>
+          <p class="text-xs text-slate-500 mt-0.5">If you already copied text from a PDF (or Windows Snipping Tool / OneNote), paste it below and click Parse Text.</p>
+        </div>
+        <textarea id="rawTextInput" rows="12" placeholder="Paste IRS Wage and Income Transcript text here..." class="w-full border border-slate-300 rounded-lg p-3 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#1B365D]"></textarea>
+        <div class="flex justify-end gap-2">
+          <button id="btnClearRaw" class="px-4 py-2 rounded-lg border border-slate-300 text-sm text-slate-600 hover:bg-slate-50 cursor-pointer">Clear</button>
+          <button id="btnParseRaw" class="px-5 py-2 rounded-lg bg-[#1B365D] hover:bg-slate-800 text-white text-sm font-semibold cursor-pointer">Parse Text into Digest</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    const DEFAULT_LOOKUP = [
+      // Core IRS & Government Payers
+      { abbr: 'SOCI SECU ADMI', full: 'Social Security Administration' },
+      { abbr: 'NY OFFI O TH STAT COMP', full: 'New York State Office of the State Comptroller' },
+      { abbr: 'NE YOR STAT DIVI O TH LOTT', full: 'New York State Division of the Lottery' },
+
+      // Banks & Credit Unions (User Office Master List)
+      { abbr: 'NE YO COMM BAN', full: 'New York Community Bank' },
+      { abbr: 'NEW YORK COMM', full: 'New York Community Bank' },
+      { abbr: 'APPLE BANK FO SAVI', full: 'Apple Bank For Savings' },
+      { abbr: 'APPLE BANK', full: 'Apple Bank For Savings' },
+      { abbr: 'JPMO CHAS BANK N.A', full: 'JP Morgan Chase Bank N.A' },
+      { abbr: 'JPMORGAN CHAS', full: 'JP Morgan Chase Bank N.A' },
+      { abbr: 'CHASE BAN', full: 'JP Morgan Chase Bank N.A' },
+      { abbr: 'CITI N.A', full: 'CitiBank N.A' },
+      { abbr: 'CITIBANK', full: 'CitiBank N.A' },
+      { abbr: 'CITI BAN', full: 'CitiBank N.A' },
+      { abbr: 'HAN BAN', full: 'Hanover Community Bank' },
+      { abbr: 'FLUSH BAN', full: 'Flushing Savings Bank' },
+      { abbr: 'FLUSHING BAN', full: 'Flushing Savings Bank' },
+      { abbr: 'FIRS CENT SAVI BAN', full: 'First Central Savings Bank' },
+      { abbr: 'FLAG BAN N.A', full: 'Flagstar Bank N.A' },
+      { abbr: 'FLAGSTAR', full: 'Flagstar Bank N.A' },
+      { abbr: 'HSB BAN USA N.A', full: 'HSBC Bank USA N.A' },
+      { abbr: 'HSBC BANK', full: 'HSBC Bank USA N.A' },
+      { abbr: 'CAPI ON N.A', full: 'Capital One Bank N.A' },
+      { abbr: 'CAPITAL ONE', full: 'Capital One Bank N.A' },
+      { abbr: 'WEB BAN', full: 'Webster Bank' },
+      { abbr: 'RIDG SAVI BAN', full: 'Ridgewood Savings Bank' },
+      { abbr: 'MASP FEDE SAVI & LOA', full: 'Maspeth Federal Savings & Loan Association' },
+      { abbr: 'MANU AN TRAD', full: 'Manufacturers and Traders Trust Company' },
+      { abbr: 'M&T BANK', full: 'Manufacturers and Traders Trust Company' },
+      { abbr: 'VALL NATI BAN', full: 'Valley National Bank' },
+      { abbr: 'SANT BANK N.A', full: 'Santander Bank N.A' },
+      { abbr: 'SANTANDER', full: 'Santander Bank N.A' },
+      { abbr: 'BANK OF AMER', full: 'Bank of America, N.A.' },
+      { abbr: 'WELLS FARG', full: 'Wells Fargo Bank, N.A.' },
+      { abbr: 'TD BANK', full: 'TD Bank, N.A.' },
+      { abbr: 'PNC BANK', full: 'PNC Bank, N.A.' },
+
+      // Brokerages, Insurers, Pensions & Custodians
+      { abbr: 'STONE FINA IN C F', full: 'Stone Financial Clearing & Futures' },
+      { abbr: 'STON', full: 'Stone Financial' },
+      { abbr: 'DELA FUND B MACQ', full: 'Delaware Fund By Macquire' },
+      { abbr: 'NATI FINA SERV LL', full: 'National Financial Service LLC' },
+      { abbr: 'TH UNIT STAT LIF INSU COMP', full: 'The United States Life Insurance Company' },
+      { abbr: 'TH UNIT STAT LIF INSUR COMP', full: 'The United States Life Insurance Company' },
+      { abbr: 'UB FINA SERV INC', full: 'UBS Financial Services Inc.' },
+      { abbr: 'MERR LYNCH PIER FENN & SMIT I', full: 'Merrill Lynch, Pierce, Fenner & Smith Incorporated' },
+      { abbr: 'MERR LYCH A CUST', full: 'Merrill Lynch As Custodian' },
+      { abbr: 'MERRILL LYN', full: 'Merrill Lynch' },
+      { abbr: 'NE YOR LID INSU AN ANNU COR', full: 'New York Life Insurance and Annuity Corporation' },
+      { abbr: 'GENW LIFE INS C O N', full: 'Genworth Life and Annuity Insurance Company' },
+      { abbr: 'MORG STAN SMITH BARN LL', full: 'Morgan Stanley Smith Barney LLC' },
+      { abbr: 'MORGAN STAN', full: 'Morgan Stanley' },
+      { abbr: 'PROT LIFE AN ANNU INSU C', full: 'Protective Life and Annuity Insurance Company' },
+      { abbr: 'RB CAPI MARK LL', full: 'Royal Bank of Canada Capital Markets, LLC' },
+      { abbr: 'DIVI GROW TE T ROWE PRICE SERVICES IN 1749', full: 'T. Rowe Price Dividend Growth' },
+      { abbr: 'SBL US LIFE INSU COMP INC', full: 'SBLI USA Life Insurance Company, Inc.' },
+      { abbr: 'BN MELL NE YOR TA EXEM BON', full: 'BNY Mellon New York Tax-Exempt Bond Fund' },
+      { abbr: 'BN MELL SHAR SERV', full: 'BNY Mellon Shareowner Services' },
+      { abbr: 'BUIL SERV 32B PEN FUN', full: 'Building Service 32BJ Pension Fund' },
+      { abbr: 'FIDELITY', full: 'Fidelity Investments' },
+      { abbr: 'VANGUARD', full: 'The Vanguard Group' },
+      { abbr: 'CHARLES SCHW', full: 'Charles Schwab & Co., Inc.' },
+      { abbr: 'COMPUTERSHAR', full: 'Computershare' },
+
+      // Municipal Bonds & Stocks
+      { abbr: 'NEW YOR NY CIT MUN WTR RV', full: 'New York NY City Municipal Water Revenue Vehicle' },
+      { abbr: 'NEW YOR NY CIT MUN WTR SHH', full: 'New York NY City Municipal Water Series HH' },
+      { abbr: 'NEW YOR ST DORM AUTH ST SUPP T RB', full: 'New York State Dormitory Authority State Supported Sales Tax Revenue Bond' },
+      { abbr: 'NEW YORK ST DORM AUTH ST ST R A', full: 'New York State Dormitory Authority Sales Tax Revenue Series A' },
+      { abbr: 'NEW YOR CIT TRANS SA', full: 'New York City Transit Series A' },
+      { abbr: 'NEW YOR NY NY FOR PRE I', full: 'New York NY for Previous Issues' },
+      { abbr: 'TRIBORO TB TUNNE A NY GEN R B SA', full: 'Triborough Bridge and Tunnel Authority, New York, General Revenue Bonds, Series A' },
+      { abbr: 'NEW YOR CIT TRANS BMT NY DIV SUB B RV', full: 'New York NY City Transit BMT Division Subdivision B1 Revenue Vehicle' },
+      { abbr: 'NEW YOR ST ENVIRON FAC CORP ST CLEAN WTR & DRI WTR RB S B', full: 'New York State Environmental Facilities Corporation, State Clean Water and Drinking Water Revenue Bonds, Series B' },
+      { abbr: 'HARTFORD FINANCIAL', full: 'The Hartford Financial Services Group, Inc.' },
+      { abbr: 'HOST HOTELS & RESOR', full: 'Host Hotels & Resorts, Inc.' }
+    ];
+
+    const SAMPLE_RECORDS = [
+      { id: 1, year: '2023', form: 'SSA-1099', bank: 'Social Security Administration', acct4: '', amount: 7356.00, stock: '' },
+      { id: 2, year: '2023', form: '1099-INT', bank: 'Ridgewood Savings Bank', acct4: '8486', amount: 24.00, stock: '' },
+      { id: 3, year: '2024', form: 'SSA-1099', bank: 'Social Security Administration', acct4: '', amount: 7596.00, stock: '' },
+      { id: 4, year: '2024', form: '1099-INT', bank: 'Ridgewood Savings Bank', acct4: '8486', amount: 14.00, stock: '' },
+      { id: 5, year: '2024', form: '1099-INT', bank: 'Ridgewood Savings Bank', acct4: '3745', amount: 22.00, stock: '' },
+      { id: 6, year: '2025', form: '1099-B', bank: 'New York State Office of the State Comptroller', acct4: '8707', amount: 3548.00, stock: '29 Shares - The Hartford Financial Services Group, Inc.' },
+      { id: 7, year: '2025', form: '1099-B', bank: 'New York State Office of the State Comptroller', acct4: '8708', amount: 428.00, stock: '26 Shares - Host Hotels & Resorts, Inc.' },
+      { id: 8, year: '2025', form: 'SSA-1099', bank: 'Social Security Administration', acct4: '', amount: 7788.00, stock: '' },
+      { id: 9, year: '2025', form: '1099-INT', bank: 'Ridgewood Savings Bank', acct4: '3745', amount: 34.00, stock: '' },
+      { id: 10, year: '2025', form: '1099-INT', bank: 'Ridgewood Savings Bank', acct4: '1127', amount: 9.00, stock: '' },
+      { id: 11, year: '2025', form: '1099-MISC', bank: 'New York State Office of the State Comptroller', acct4: '8708', amount: 625.00, stock: '' }
+    ];
+
+    let lookupTable = loadLookup();
+    let records = SAMPLE_RECORDS.map(r => ({ ...r }));
+    let summaryRows = [];
+    let summaryManuallyEdited = false;
+    let nextId = 100;
+    let nextSummaryId = 1;
+
+    function loadLookup() {
+      const defaults = DEFAULT_LOOKUP.map(item => ({ ...item }));
+      try {
+        const saved = localStorage.getItem('irps_lookup_v2');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const seen = new Set(parsed.map(x => String(x.abbr || '').toUpperCase().trim()));
+            for (const d of defaults) {
+              if (!seen.has(d.abbr.toUpperCase().trim())) parsed.push(d);
+            }
+            return parsed;
+          }
+        }
+      } catch (e) {}
+      return defaults;
+    }
+
+    function saveLookup() {
+      try {
+        localStorage.setItem('irps_lookup_v2', JSON.stringify(lookupTable));
+      } catch (e) {}
+    }
+
+    function showToast(msg, type = 'info') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-lg shadow-lg text-sm font-medium text-white transition-all ' +
+        (type === 'error' ? 'bg-red-600' : type === 'success' ? 'bg-emerald-600' : 'bg-[#1B365D]');
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 4000);
+    }
+
+    function formatCurrency(num) {
+      const n = Number(num) || 0;
+      return n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function matchLookupEntry(upperText, entry) {
+      if (!entry || !entry.abbr) return false;
+      const needle = entry.abbr.replace(/\s+/g, ' ').trim().toUpperCase();
+      if (!needle) return false;
+      if (needle.length <= 4) {
+        const esc = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return new RegExp('(^|\\b)' + esc + '(\\b|$)').test(upperText);
+      }
+      return upperText.includes(needle);
+    }
+
+    function expandName(raw) {
+      const cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
+      if (!cleaned) return '';
+      const upper = cleaned.toUpperCase();
+      const sorted = [...lookupTable].sort((a, b) => (b.abbr || '').length - (a.abbr || '').length);
+      for (const entry of sorted) {
+        if (matchLookupEntry(upper, entry)) {
+          return entry.full;
+        }
+      }
+      return cleaned;
+    }
+
+    function formatStockDescription(rawDesc) {
+      const s = String(rawDesc || '').replace(/\s+/g, ' ').trim();
+      const match = s.match(/^([0-9]+(?:\.[0-9]+)?)\s*SH\s+(.+)$/i);
+      if (match) {
+        const qtyNum = parseFloat(match[1]);
+        const qtyStr = Number.isInteger(qtyNum) ? String(qtyNum) : String(qtyNum);
+        const expanded = expandName(match[2]);
+        return `${qtyStr} Shares - ${expanded}`;
+      }
+      return expandName(s);
+    }
+
+    function extractLast4(rawAcct) {
+      const digits = String(rawAcct || '').replace(/[^0-9]/g, '');
+      if (!digits) return '';
+      return digits.length >= 4 ? digits.slice(-4) : digits;
+    }
+
+    function parseCurrency(raw) {
+      const cleaned = String(raw || '').replace(/[$,\s]/g, '');
+      const val = parseFloat(cleaned);
+      return Number.isFinite(val) ? val : null;
+    }
+
+    // Parse raw IRS Wage & Income Transcript text (from PDF.js text layer or Tesseract OCR)
+    function parseTranscriptText(rawText) {
+      const lines = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+      const parsed = [];
+      let currentYear = 'Unknown Year';
+      let currentForm = '';
+      let inPayer = false;
+      let rec = null;
+
+      function isBoilerplateLabel(txt) {
+        const u = String(txt || '').trim().toUpperCase();
+        return !u ||
+          /^NAME\s*\(CONT\.?\)/i.test(u) ||
+          /^STREET ADDRESS/i.test(u) ||
+          /^CITY,\s*STATE/i.test(u) ||
+          /^TAXPAYER IDENTIFICATION/i.test(u) ||
+          /^TIN[:;\s]/i.test(u) ||
+          /^SUBMISSION TYPE/i.test(u) ||
+          /^ACCOUNT NUMBER/i.test(u) ||
+          /^PAGE\s+\d+/i.test(u) ||
+          /^XX-XXX/i.test(u) ||
+          /^XXX-XX/i.test(u);
+      }
+
+      function matchKnownLookup(txt) {
+        const upper = String(txt || '').replace(/\s+/g, ' ').trim().toUpperCase();
+        const sorted = [...lookupTable].sort((a, b) => (b.abbr || '').length - (a.abbr || '').length);
+        for (const entry of sorted) {
+          if (matchLookupEntry(upper, entry)) {
+            return entry.full;
+          }
+        }
+        return '';
+      }
+
+      function flush() {
+        if (rec && rec.form && (rec.bank || rec.hasAmount)) {
+          let resolvedBank = rec.bank;
+          // Fallback: scan captured payer-section lines for a known bank or plausible name
+          if (!resolvedBank && rec.payerLines && rec.payerLines.length > 0) {
+            for (const pl of rec.payerLines) {
+              const hit = matchKnownLookup(pl);
+              if (hit) { resolvedBank = hit; break; }
+            }
+            if (!resolvedBank) {
+              for (const pl of rec.payerLines) {
+                if (!isBoilerplateLabel(pl) && /[A-Z]{3,}/i.test(pl) && !/^\d+[\s-]\d*/.test(pl)) {
+                  resolvedBank = expandName(pl);
+                  break;
+                }
+              }
+            }
+          }
+          parsed.push({
+            id: nextId++,
+            year: rec.year,
+            form: rec.form,
+            bank: resolvedBank || 'Unknown Payer',
+            acct4: rec.acct4,
+            amount: rec.amount,
+            stock: rec.stock
+          });
+        }
+        rec = null;
+      }
+
+      function getValAfterColon(line, idx) {
+        const m = line.match(/[:;]/);
+        let v = m ? line.slice(m.index + 1).trim() : '';
+        if (!v && idx + 1 < lines.length) {
+          v = lines[idx + 1];
+        }
+        return v;
+      }
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const upper = line.toUpperCase();
+
+        // Detect Tax Period Requested: 12-31-YYYY
+        if (upper.includes('TAX PERIOD REQUESTED')) {
+          flush();
+          const v = getValAfterColon(line, i);
+          const ym = v.match(/20\d{2}/);
+          if (ym) currentYear = ym[0];
+          currentForm = '';
+          continue;
+        }
+        // Fallback header year detection: ALL FORMS 202412
+        const hdrYear = line.match(/ALL FORMS\s+(20\d{2})\d{2}/i);
+        if (hdrYear && currentYear === 'Unknown Year') {
+          currentYear = hdrYear[1];
+        }
+
+        // Detect new IRS Form block (SSA-1099, 1099-INT/DIV/B/R/MISC/NEC, W-2, 5498/5498-SA/5498-ESA)
+        const formMatch = line.match(/^FORM\s+(SSA[-\s]?1099|1099[-\s]?[A-Z]+|W[-\s]?2|5498(?:[-\s]?[A-Z]+)?)/i);
+        if (formMatch) {
+          flush();
+          currentForm = formMatch[1].toUpperCase().replace(/\s+/g, '-');
+          if (/^1099[A-Z]+$/.test(currentForm)) currentForm = '1099-' + currentForm.slice(4);
+          inPayer = false;
+          rec = { year: currentYear, form: currentForm, bank: '', acct4: '', amount: 0, hasAmount: false, hasPrimaryAmt: false, stock: '', payerLines: [] };
+          continue;
+        }
+
+        if (!rec) continue;
+
+        // Detect Payer / Trustee / Issuer / Employer / Filer section (including "Trustee or Issuer" / "Trustee/Issuer")
+        if (/^(PAYER|EMPLOYER|TRUSTEE|ISSUER|FILER)(\s*(OR|\/|&)\s*(PAYER|TRUSTEE|ISSUER))?\b/i.test(line) && !/TAXPAYER/i.test(line)) {
+          inPayer = true;
+          continue;
+        }
+        if (/^(RECIPIENT|PAYEE|EMPLOYEE|PARTICIPANT|BENEFICIARY)\b/i.test(line)) {
+          inPayer = false;
+          continue;
+        }
+
+        if (inPayer) {
+          rec.payerLines.push(line);
+        }
+
+        // Payer / Trustee / Issuer Name (skip TIN/SSN completely; tolerate OCR colon/semicolon/missing colon)
+        if ((inPayer || /^(PAYER|TRUSTEE|ISSUER)('?S)?\s+NAME/i.test(line)) && !rec.bank && /^(?:(?:PAYER|TRUSTEE|ISSUER)(?:'?S)?\s+)?NAME\s*[:;]?\s*(?!\(CONT)/i.test(line)) {
+          let candidate = '';
+          const m = line.match(/^(?:(?:PAYER|TRUSTEE|ISSUER)(?:'?S)?\s+)?NAME\s*[:;]\s*(.*)$/i);
+          if (m && m[1].trim()) {
+            candidate = m[1].trim();
+          } else {
+            const mNoColon = line.match(/^(?:(?:PAYER|TRUSTEE|ISSUER)(?:'?S)?\s+)?NAME\s+(.+)$/i);
+            if (mNoColon && !/^\(CONT/i.test(mNoColon[1].trim())) {
+              candidate = mNoColon[1].trim();
+            } else {
+              // Scan ahead past empty or label-only lines if OCR stacked the two columns
+              for (let k = i + 1; k < Math.min(i + 6, lines.length); k++) {
+                const nxt = lines[k];
+                if (/^(RECIPIENT|PAYEE|EMPLOYEE|PARTICIPANT|BENEFICIARY)\b/i.test(nxt)) break;
+                if (!isBoilerplateLabel(nxt)) {
+                  candidate = nxt;
+                  break;
+                }
+              }
+            }
+          }
+          if (candidate && !isBoilerplateLabel(candidate)) {
+            rec.bank = expandName(candidate);
+          }
+          continue;
+        }
+
+        // Account Number -> Last 4 digits
+        if (/^ACCOUNT NUMBER\s*[:;]?/i.test(line)) {
+          const acctVal = extractLast4(getValAfterColon(line, i));
+          if (acctVal) rec.acct4 = acctVal;
+          continue;
+        }
+
+        // Stock Description (1099-B)
+        if (rec.form === '1099-B' && /^DESCRIPTION\s*[:;]?/i.test(line)) {
+          rec.stock = formatStockDescription(getValAfterColon(line, i));
+          continue;
+        }
+
+        // Amount fields by form type (with primary/fallback priority for 1099-R & 5498)
+        let isAmt = false;
+        let isPrimary = false;
+        if (rec.form === 'SSA-1099' && (upper.includes('TOTAL BENEFITS PAID') || upper.startsWith('PENSIONS AND ANNUITIES'))) { isAmt = true; isPrimary = true; }
+        else if (rec.form === '1099-INT' && /^INTEREST\s*[:;]/i.test(line)) { isAmt = true; isPrimary = true; }
+        else if (rec.form === '1099-DIV' && upper.includes('ORDINARY DIVIDENDS')) { isAmt = true; isPrimary = true; }
+        else if (rec.form === '1099-B' && /^PROCEEDS\s*[:;]/i.test(line) && !upper.includes('CHECKED')) { isAmt = true; isPrimary = true; }
+        else if (rec.form === '1099-MISC' && (/^OTHER INCOME\s*[:;]/i.test(line) || /^RENTS\s*[:;]/i.test(line) || /^ROYALTIES\s*[:;]/i.test(line))) { isAmt = true; isPrimary = true; }
+        else if (rec.form === '1099-R') {
+          if (upper.includes('GROSS DISTRIBUTION')) { isAmt = true; isPrimary = true; }
+          else if (!rec.hasPrimaryAmt && (upper.includes('TAXABLE AMOUNT') || upper.includes('TOTAL DISTRIBUTION'))) { isAmt = true; }
+        }
+        else if (rec.form === '1099-NEC' && upper.includes('NONEMPLOYEE COMPENSATION')) { isAmt = true; isPrimary = true; }
+        else if (rec.form === 'W-2' && upper.includes('WAGES, TIPS')) { isAmt = true; isPrimary = true; }
+        else if (rec.form.startsWith('5498')) {
+          if (upper.includes('FAIR MARKET VALUE') || upper.includes('FMV OF ACCOUNT')) { isAmt = true; isPrimary = true; }
+          else if (!rec.hasPrimaryAmt && (upper.includes('IRA CONTRIBUTIONS') || upper.includes('ROLLOVER CONTRIBUTIONS') || upper.includes('TOTAL CONTRIBUTIONS') || upper.includes('ROTH IRA CONVERSION') || upper.includes('RMD AMOUNT'))) { isAmt = true; }
+        }
+
+        if (isAmt) {
+          const val = parseCurrency(getValAfterColon(line, i));
+          if (val !== null) {
+            if (isPrimary) {
+              rec.amount = val;
+              rec.hasAmount = true;
+              rec.hasPrimaryAmt = true;
+            } else if (!rec.hasPrimaryAmt) {
+              rec.amount = val;
+              rec.hasAmount = true;
+            }
+          }
+        }
+      }
+      flush();
+      return parsed;
+    }
+
+    function groupRecords(list) {
+      const order = [];
+      const map = new Map();
+      for (const r of list) {
+        const key = `${r.year} ${r.form}`;
+        if (!map.has(key)) {
+          map.set(key, []);
+          order.push(key);
+        }
+        map.get(key).push(r);
+      }
+      return order.map(key => ({ key, rows: map.get(key) }));
+    }
+
+    function buildSummaryFromRecords(preserveNotes = true) {
+      const prevNotes = new Map();
+      if (preserveNotes) {
+        for (const s of summaryRows) {
+          const k = String(s.bank || '').trim().toUpperCase();
+          if (k && s.notes) prevNotes.set(k, s.notes);
+        }
+      }
+
+      const byBank = new Map();
+      const order = [];
+      for (const r of records) {
+        const name = String(r.bank || 'Unknown Payer').trim() || 'Unknown Payer';
+        const key = name.toUpperCase();
+        if (!byBank.has(key)) {
+          byBank.set(key, {
+            bank: name,
+            accts: new Set(),
+            years: new Set(),
+            forms: new Set(),
+            total: 0
+          });
+          order.push(key);
+        }
+        const entry = byBank.get(key);
+        if (r.acct4) entry.accts.add(String(r.acct4).trim());
+        if (r.year) entry.years.add(String(r.year).trim());
+        if (r.form) entry.forms.add(String(r.form).trim());
+        entry.total += Number(r.amount) || 0;
+      }
+
+      summaryRows = order.map(key => {
+        const e = byBank.get(key);
+        const yrs = Array.from(e.years).sort();
+        const yearLabel = yrs.length > 1 ? `${yrs[0]}–${yrs[yrs.length - 1]}` : (yrs[0] || '');
+        const formLabel = Array.from(e.forms).join(', ');
+        const formsYears = [yearLabel, formLabel ? `(${formLabel})` : ''].filter(Boolean).join(' ');
+        return {
+          id: nextSummaryId++,
+          bank: e.bank,
+          accounts: Array.from(e.accts).join(', '),
+          formsYears,
+          total: Number(e.total.toFixed(2)),
+          notes: prevNotes.get(key) || ''
+        };
+      });
+      summaryManuallyEdited = false;
+      renderSummary();
+    }
+
+    function updateSummaryBadge() {
+      const badge = document.getElementById('summaryStatusBadge');
+      if (!badge) return;
+      if (summaryManuallyEdited) {
+        badge.textContent = 'Edited';
+        badge.className = 'text-xs font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200';
+      } else {
+        badge.textContent = 'Auto-Synced';
+        badge.className = 'text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+      }
+    }
+
+    function renderSummary() {
+      const tbody = document.getElementById('summaryBody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+      updateSummaryBadge();
+
+      if (summaryRows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-400 text-sm">No banks listed yet. Upload an IRPS PDF or click + Add Bank.</td></tr>';
+        return;
+      }
+
+      for (const row of summaryRows) {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50/70';
+        tr.innerHTML = `
+          <td class="py-2 px-3">
+            <input type="text" data-sum-id="${row.id}" data-field="bank" value="${escapeHtml(row.bank)}" placeholder="Bank or Institution Name"
+                   class="w-full border border-slate-200 hover:border-slate-300 focus:border-[#1B365D] focus:outline-none rounded-md px-2 py-1 text-sm font-medium text-slate-800 bg-white" />
+          </td>
+          <td class="py-2 px-3">
+            <input type="text" data-sum-id="${row.id}" data-field="accounts" value="${escapeHtml(row.accounts)}" placeholder="e.g. 8486, 3745"
+                   class="w-full border border-slate-200 hover:border-slate-300 focus:border-[#1B365D] focus:outline-none rounded-md px-2 py-1 text-xs font-mono text-slate-700 bg-white" />
+          </td>
+          <td class="py-2 px-3">
+            <input type="text" data-sum-id="${row.id}" data-field="formsYears" value="${escapeHtml(row.formsYears)}" placeholder="e.g. 2023–2025 (1099-INT)"
+                   class="w-full border border-slate-200 hover:border-slate-300 focus:border-[#1B365D] focus:outline-none rounded-md px-2 py-1 text-xs text-slate-700 bg-white" />
+          </td>
+          <td class="py-2 px-3">
+            <input type="number" step="0.01" data-sum-id="${row.id}" data-field="total" value="${Number(row.total) || 0}"
+                   class="w-full border border-slate-200 hover:border-slate-300 focus:border-[#1B365D] focus:outline-none rounded-md px-2 py-1 text-sm text-right font-medium text-slate-800 bg-white" />
+          </td>
+          <td class="py-2 px-3">
+            <input type="text" data-sum-id="${row.id}" data-field="notes" value="${escapeHtml(row.notes)}" placeholder="Add caseworker notes..."
+                   class="w-full border border-slate-200 hover:border-slate-300 focus:border-[#1B365D] focus:outline-none rounded-md px-2 py-1 text-xs text-slate-700 bg-white" />
+          </td>
+          <td class="py-2 px-2 text-center">
+            <button data-sum-del="${row.id}" class="text-xs text-red-600 hover:text-red-800 font-medium cursor-pointer" title="Remove from summary">Remove</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    function renderDigest() {
+      const tbody = document.getElementById('digestBody');
+      tbody.innerHTML = '';
+
+      if (records.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-10 text-center text-slate-400 text-sm">No records loaded. Drop an IRPS PDF above, paste text, or click + Add Entry.</td></tr>';
+        document.getElementById('kpiCount').textContent = '0';
+        document.getElementById('kpiYears').textContent = '—';
+        document.getElementById('kpiTotal').textContent = '$0.00';
+        return;
+      }
+
+      const sections = groupRecords(records);
+      let grandTotal = 0;
+      const years = new Set();
+
+      for (const sec of sections) {
+        // Section Banner
+        const secTr = document.createElement('tr');
+        secTr.className = 'bg-[#E8EEF5] border-t-2 border-[#1B365D]/30';
+        secTr.innerHTML = `<td colspan="5" class="py-2 px-4 text-center font-bold text-[#1B365D] text-sm">${escapeHtml(sec.key)}</td>`;
+        tbody.appendChild(secTr);
+
+        let secTotal = 0;
+        for (const r of sec.rows) {
+          secTotal += Number(r.amount) || 0;
+          grandTotal += Number(r.amount) || 0;
+          if (r.year) years.add(r.year);
+
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50';
+          tr.innerHTML = `
+            <td class="py-2 px-4 text-slate-800">${escapeHtml(r.bank)}</td>
+            <td class="py-2 px-4 text-center font-mono text-slate-700">${escapeHtml(r.acct4)}</td>
+            <td class="py-2 px-4 text-right font-medium text-slate-800">${formatCurrency(r.amount)}</td>
+            <td class="py-2 px-4 text-slate-700">${escapeHtml(r.stock)}</td>
+            <td class="py-2 px-3 text-center">
+              <button data-del="${r.id}" class="text-xs text-red-600 hover:text-red-800 font-medium cursor-pointer" title="Delete row">Delete</button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        }
+
+        // Section Total Row
+        const totTr = document.createElement('tr');
+        totTr.className = 'bg-slate-50 font-bold border-t border-slate-300';
+        totTr.innerHTML = `
+          <td class="py-2 px-4 text-slate-800">Total</td>
+          <td class="py-2 px-4"></td>
+          <td class="py-2 px-4 text-right text-slate-900">${formatCurrency(secTotal)}</td>
+          <td colspan="2" class="py-2 px-4"></td>
+        `;
+        tbody.appendChild(totTr);
+      }
+
+      // Grand Total Row
+      const gtTr = document.createElement('tr');
+      gtTr.className = 'bg-[#1B365D] text-white font-bold';
+      gtTr.innerHTML = `
+        <td class="py-2.5 px-4">Grand Total (All Years &amp; Forms)</td>
+        <td class="py-2.5 px-4"></td>
+        <td class="py-2.5 px-4 text-right">${formatCurrency(grandTotal)}</td>
+        <td colspan="2" class="py-2.5 px-4"></td>
+      `;
+      tbody.appendChild(gtTr);
+
+      // Update KPIs
+      document.getElementById('kpiCount').textContent = String(records.length);
+      const sortedYears = Array.from(years).sort();
+      document.getElementById('kpiYears').textContent = sortedYears.length > 1
+        ? `${sortedYears[0]}–${sortedYears[sortedYears.length - 1]}`
+        : (sortedYears[0] || '—');
+      document.getElementById('kpiTotal').textContent = formatCurrency(grandTotal);
+    }
+
+    function renderLookup() {
+      const tbody = document.getElementById('lookupBody');
+      tbody.innerHTML = '';
+      lookupTable.forEach((item, idx) => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50';
+        tr.innerHTML = `
+          <td class="py-2 px-4 font-mono text-xs text-slate-700">${escapeHtml(item.abbr)}</td>
+          <td class="py-2 px-4 text-slate-800">${escapeHtml(item.full)}</td>
+          <td class="py-2 px-3 text-center">
+            <button data-lookup-del="${idx}" class="text-xs text-red-600 hover:text-red-800 font-medium cursor-pointer">Delete</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // Handle PDF file upload via PDF.js + Tesseract.js OCR
+    async function handlePdfFile(file) {
+      if (!file) return;
+      if (!window.pdfjsLib) {
+        showToast('PDF reader library did not load. Check internet connection.', 'error');
+        return;
+      }
+
+      const progressBox = document.getElementById('progressBox');
+      const progressLabel = document.getElementById('progressLabel');
+      const progressPct = document.getElementById('progressPct');
+      const progressBar = document.getElementById('progressBar');
+      progressBox.classList.remove('hidden');
+
+      function setProgress(label, pct) {
+        progressLabel.textContent = label;
+        progressPct.textContent = `${Math.round(pct)}%`;
+        progressBar.style.width = `${Math.round(pct)}%`;
+      }
+
+      try {
+        setProgress('Loading PDF...', 5);
+        const arrayBuf = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuf }).promise;
+        const numPages = pdf.numPages;
+        let combinedText = '';
+        let worker = null;
+
+        for (let p = 1; p <= numPages; p++) {
+          const basePct = 5 + ((p - 1) / numPages) * 90;
+          setProgress(`Reading page ${p} of ${numPages}...`, basePct);
+          const page = await pdf.getPage(p);
+
+          // Try native PDF text layer first (instant for digital PDFs)
+          const textContent = await page.getTextContent();
+          const pageText = textContent.items.map(it => it.str).join(' ').trim();
+
+          if (pageText.length > 60) {
+            // Reconstruct lines by Y coordinate
+            const linesByY = new Map();
+            for (const it of textContent.items) {
+              const y = Math.round(it.transform[5] / 4) * 4;
+              if (!linesByY.has(y)) linesByY.set(y, []);
+              linesByY.get(y).push({ x: it.transform[4], str: it.str });
+            }
+            const sortedYs = Array.from(linesByY.keys()).sort((a, b) => b - a);
+            for (const y of sortedYs) {
+              const lineStr = linesByY.get(y).sort((a, b) => a.x - b.x).map(o => o.str).join(' ');
+              combinedText += lineStr + '\n';
+            }
+          } else {
+            // Flat scanned image page -> render at 2x scale & run Tesseract OCR in browser
+            if (!window.Tesseract) {
+              throw new Error('OCR engine did not load. Check internet connection.');
+            }
+            setProgress(`Running OCR on scanned page ${p} of ${numPages}...`, basePct + 2);
+            const viewport = page.getViewport({ scale: 2.0 });
+            const canvas = document.createElement('canvas');
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+            const ctx = canvas.getContext('2d');
+            await page.render({ canvasContext: ctx, viewport }).promise;
+
+            if (!worker) {
+              worker = await Tesseract.createWorker('eng');
+            }
+            const { data } = await worker.recognize(canvas);
+            combinedText += (data.text || '') + '\n';
+          }
+        }
+
+        if (worker) await worker.terminate();
+
+        setProgress('Parsing IRPS records...', 98);
+        document.getElementById('rawTextInput').value = combinedText;
+        const extracted = parseTranscriptText(combinedText);
+
+        if (extracted.length === 0) {
+          showToast('PDF read, but no standard IRS forms were matched. Check Paste Text tab to inspect OCR output.', 'error');
+        } else {
+          records = extracted;
+          const cleanName = file.name.replace(/\.pdf$/i, '').slice(0, 31);
+          document.getElementById('decedentName').value = cleanName || 'IRPS Digest';
+          document.getElementById('dataSourceBadge').textContent = `Loaded: ${file.name}`;
+          renderDigest();
+          buildSummaryFromRecords(false);
+          showToast(`Extracted ${extracted.length} IRPS records from ${numPages} pages!`, 'success');
+        }
+      } catch (err) {
+        showToast('Error reading PDF: ' + (err.message || err), 'error');
+      } finally {
+        setTimeout(() => progressBox.classList.add('hidden'), 1200);
+        document.getElementById('pdfInput').value = '';
+      }
+    }
+
+    // Export genuine .xlsx matching user's exact template
+    function downloadExcel() {
+      if (!window.XLSX) {
+        showToast('Excel export library not loaded.', 'error');
+        return;
+      }
+      if (records.length === 0) {
+        showToast('No records to export.', 'error');
+        return;
+      }
+
+      const wb = XLSX.utils.book_new();
+      const wsData = [['Banks Listed:', 'Account Last 4:', 'Amount:', 'Stock Sold:']];
+      const merges = [];
+      const formulaCells = [];
+      const acctCells = [];
+      const moneyCells = [];
+      const totalRefs = [];
+
+      const sections = groupRecords(records);
+      let r = 1; // 0-indexed row
+
+      for (const sec of sections) {
+        wsData.push([sec.key, '', '', '']);
+        merges.push({ s: { r, c: 0 }, e: { r, c: 3 } });
+        r++;
+
+        const startExcelRow = r + 1; // 1-indexed for Excel formula
+        for (const item of sec.rows) {
+          const acctVal = item.acct4 ? Number(item.acct4) : '';
+          wsData.push([item.bank, acctVal, Number(item.amount) || 0, item.stock || '']);
+          if (item.acct4) acctCells.push(XLSX.utils.encode_cell({ r, c: 1 }));
+          moneyCells.push(XLSX.utils.encode_cell({ r, c: 2 }));
+          r++;
+        }
+        const endExcelRow = r; // 1-indexed last data row
+
+        // Section Total Row
+        wsData.push(['Total', '', 0, '']);
+        const totCoord = XLSX.utils.encode_cell({ r, c: 2 });
+        formulaCells.push({ coord: totCoord, formula: `SUM(C${startExcelRow}:C${endExcelRow})` });
+        moneyCells.push(totCoord);
+        totalRefs.push(totCoord);
+        r++;
+
+        // Blank spacer row
+        wsData.push(['', '', '', '']);
+        r++;
+      }
+
+      // Grand Total Row
+      wsData.push(['Grand Total (All Years & Forms)', '', 0, '']);
+      const gtCoord = XLSX.utils.encode_cell({ r, c: 2 });
+      formulaCells.push({ coord: gtCoord, formula: `SUM(${totalRefs.join(',')})` });
+      moneyCells.push(gtCoord);
+
+      const ws = XLSX.utils.aoa_to_sheet(wsData);
+      ws['!merges'] = merges;
+      ws['!cols'] = [{ wch: 42 }, { wch: 18 }, { wch: 16 }, { wch: 46 }];
+
+      for (const fc of formulaCells) {
+        ws[fc.coord] = { t: 'n', f: fc.formula };
+      }
+      for (const coord of acctCells) {
+        if (ws[coord]) ws[coord].z = '0000';
+      }
+      for (const coord of moneyCells) {
+        if (ws[coord]) ws[coord].z = '$#,##0.00';
+      }
+
+      const rawTab = (document.getElementById('decedentName').value || 'IRPS Digest').replace(/[\\/?*[\]:]/g, '').trim().slice(0, 31) || 'IRPS Digest';
+      XLSX.utils.book_append_sheet(wb, ws, rawTab);
+
+      // Append Editable Bank Summary tab
+      if (summaryRows.length > 0) {
+        const sumData = [['Bank / Institution', 'Account Last 4(s)', 'Years & Forms', 'Total Reported', 'Caseworker Notes']];
+        for (const s of summaryRows) {
+          sumData.push([s.bank || '', s.accounts || '', s.formsYears || '', Number(s.total) || 0, s.notes || '']);
+        }
+        const sumTotalRowIdx = sumData.length; // 0-indexed row for Total
+        sumData.push(['Total', '', '', 0, '']);
+        const wsSum = XLSX.utils.aoa_to_sheet(sumData);
+        wsSum['!cols'] = [{ wch: 42 }, { wch: 22 }, { wch: 28 }, { wch: 16 }, { wch: 36 }];
+        for (let sr = 1; sr < sumTotalRowIdx; sr++) {
+          const cRef = XLSX.utils.encode_cell({ r: sr, c: 3 });
+          if (wsSum[cRef]) wsSum[cRef].z = '$#,##0.00';
+        }
+        const sumTotRef = XLSX.utils.encode_cell({ r: sumTotalRowIdx, c: 3 });
+        wsSum[sumTotRef] = { t: 'n', f: `SUM(D2:D${sumTotalRowIdx})`, z: '$#,##0.00' };
+        XLSX.utils.book_append_sheet(wb, wsSum, 'Bank Summary');
+      }
+
+      // Append Name Lookup Table tab
+      const mapRows = [['IRS Abbreviated Text', 'Full Official Name']];
+      lookupTable.forEach(item => mapRows.push([item.abbr, item.full]));
+      const wsMap = XLSX.utils.aoa_to_sheet(mapRows);
+      wsMap['!cols'] = [{ wch: 28 }, { wch: 46 }];
+      XLSX.utils.book_append_sheet(wb, wsMap, 'Name Lookup Table');
+
+      const fileName = rawTab.replace(/\s+/g, '_') + '.xlsx';
+      XLSX.writeFile(wb, fileName);
+      showToast(`Downloaded ${fileName}`, 'success');
+    }
+
+    // Tab switching
+    function switchTab(tabName) {
+      const tabs = {
+        digest: { btn: 'tabBtnDigest', panel: 'panelDigest' },
+        lookup: { btn: 'tabBtnLookup', panel: 'panelLookup' },
+        paste: { btn: 'tabBtnPaste', panel: 'panelPaste' }
+      };
+      for (const [key, cfg] of Object.entries(tabs)) {
+        const isActive = key === tabName;
+        document.getElementById(cfg.panel).classList.toggle('hidden', !isActive);
+        const btn = document.getElementById(cfg.btn);
+        btn.className = isActive
+          ? 'tab-btn px-3 py-1.5 rounded-md text-sm font-semibold bg-white text-[#1B365D] shadow-sm cursor-pointer'
+          : 'tab-btn px-3 py-1.5 rounded-md text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer';
+      }
+    }
+
+    // Event Listeners
+    document.getElementById('tabBtnDigest').addEventListener('click', () => switchTab('digest'));
+    document.getElementById('tabBtnLookup').addEventListener('click', () => switchTab('lookup'));
+    document.getElementById('tabBtnPaste').addEventListener('click', () => switchTab('paste'));
+
+    const dropZone = document.getElementById('dropZone');
+    const pdfInput = document.getElementById('pdfInput');
+    dropZone.addEventListener('click', () => pdfInput.click());
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drop-active'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drop-active'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drop-active');
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handlePdfFile(e.dataTransfer.files[0]);
+      }
+    });
+    pdfInput.addEventListener('change', e => {
+      if (e.target.files && e.target.files[0]) handlePdfFile(e.target.files[0]);
+    });
+
+    document.getElementById('btnDownloadXlsx').addEventListener('click', downloadExcel);
+
+    document.getElementById('digestBody').addEventListener('click', e => {
+      const btn = e.target.closest('[data-del]');
+      if (!btn) return;
+      const id = Number(btn.getAttribute('data-del'));
+      records = records.filter(r => r.id !== id);
+      renderDigest();
+      if (!summaryManuallyEdited) buildSummaryFromRecords(true);
+      showToast('Entry removed.', 'info');
+    });
+
+    document.getElementById('btnAddRow').addEventListener('click', () => {
+      document.getElementById('addRowForm').classList.toggle('hidden');
+    });
+    document.getElementById('btnCancelNewRow').addEventListener('click', () => {
+      document.getElementById('addRowForm').classList.add('hidden');
+    });
+    document.getElementById('btnSaveNewRow').addEventListener('click', () => {
+      const year = document.getElementById('newYear').value.trim() || '2025';
+      const form = document.getElementById('newForm').value;
+      const bank = expandName(document.getElementById('newBank').value.trim());
+      const acct4 = extractLast4(document.getElementById('newAcct').value.trim());
+      const amount = parseFloat(document.getElementById('newAmount').value) || 0;
+      const stock = formatStockDescription(document.getElementById('newStock').value.trim());
+      if (!bank) {
+        showToast('Please enter a bank or payer name.', 'error');
+        return;
+      }
+      records.push({ id: nextId++, year, form, bank, acct4, amount, stock });
+      document.getElementById('newBank').value = '';
+      document.getElementById('newAcct').value = '';
+      document.getElementById('newAmount').value = '';
+      document.getElementById('newStock').value = '';
+      document.getElementById('addRowForm').classList.add('hidden');
+      renderDigest();
+      if (!summaryManuallyEdited) buildSummaryFromRecords(true);
+      showToast('Entry added to digest.', 'success');
+    });
+
+    document.getElementById('btnReapplyLookup').addEventListener('click', () => {
+      records = records.map(r => ({
+        ...r,
+        bank: expandName(r.bank),
+        stock: r.stock ? formatStockDescription(r.stock) : ''
+      }));
+      renderDigest();
+      if (!summaryManuallyEdited) {
+        buildSummaryFromRecords(true);
+      } else {
+        summaryRows = summaryRows.map(s => ({ ...s, bank: expandName(s.bank) }));
+        renderSummary();
+      }
+      showToast('Re-applied Name Lookup Table to all rows.', 'success');
+    });
+
+    document.getElementById('btnLoadSample').addEventListener('click', () => {
+      records = SAMPLE_RECORDS.map(r => ({ ...r }));
+      document.getElementById('decedentName').value = 'IRPS Digest';
+      document.getElementById('dataSourceBadge').textContent = 'Sample PDF Loaded';
+      renderDigest();
+      buildSummaryFromRecords(false);
+      showToast('Sample IRPS data reloaded.', 'info');
+    });
+
+    document.getElementById('btnClearAll').addEventListener('click', () => {
+      records = [];
+      document.getElementById('dataSourceBadge').textContent = 'Empty';
+      renderDigest();
+      buildSummaryFromRecords(false);
+      showToast('All entries cleared.', 'info');
+    });
+
+    document.getElementById('btnAddLookup').addEventListener('click', () => {
+      const abbr = document.getElementById('lookupAbbr').value.trim();
+      const full = document.getElementById('lookupFull').value.trim();
+      if (!abbr || !full) {
+        showToast('Enter both the IRS abbreviation and full official name.', 'error');
+        return;
+      }
+      lookupTable.unshift({ abbr, full });
+      saveLookup();
+      document.getElementById('lookupAbbr').value = '';
+      document.getElementById('lookupFull').value = '';
+      renderLookup();
+      showToast('Mapping added and saved.', 'success');
+    });
+
+    document.getElementById('lookupBody').addEventListener('click', e => {
+      const btn = e.target.closest('[data-lookup-del]');
+      if (!btn) return;
+      const idx = Number(btn.getAttribute('data-lookup-del'));
+      lookupTable.splice(idx, 1);
+      saveLookup();
+      renderLookup();
+      showToast('Mapping removed.', 'info');
+    });
+
+    document.getElementById('btnClearRaw').addEventListener('click', () => {
+      document.getElementById('rawTextInput').value = '';
+    });
+
+    document.getElementById('btnParseRaw').addEventListener('click', () => {
+      const text = document.getElementById('rawTextInput').value;
+      if (!text.trim()) {
+        showToast('Paste IRPS transcript text first.', 'error');
+        return;
+      }
+      const extracted = parseTranscriptText(text);
+      if (extracted.length === 0) {
+        showToast('No IRS form blocks found in pasted text.', 'error');
+        return;
+      }
+      records = extracted;
+      document.getElementById('dataSourceBadge').textContent = 'Parsed from Pasted Text';
+      renderDigest();
+      buildSummaryFromRecords(false);
+      switchTab('digest');
+      showToast(`Parsed ${extracted.length} records from pasted text!`, 'success');
+    });
+
+    // Bank Summary interactive handlers
+    document.getElementById('summaryBody').addEventListener('input', e => {
+      const input = e.target.closest('[data-sum-id]');
+      if (!input) return;
+      const id = Number(input.getAttribute('data-sum-id'));
+      const field = input.getAttribute('data-field');
+      const row = summaryRows.find(s => s.id === id);
+      if (!row) return;
+      row[field] = field === 'total' ? (parseFloat(input.value) || 0) : input.value;
+      if (!summaryManuallyEdited) {
+        summaryManuallyEdited = true;
+        updateSummaryBadge();
+      }
+    });
+
+    document.getElementById('summaryBody').addEventListener('click', e => {
+      const btn = e.target.closest('[data-sum-del]');
+      if (!btn) return;
+      const id = Number(btn.getAttribute('data-sum-del'));
+      summaryRows = summaryRows.filter(s => s.id !== id);
+      summaryManuallyEdited = true;
+      renderSummary();
+      showToast('Bank removed from summary.', 'info');
+    });
+
+    document.getElementById('btnAddSummaryRow').addEventListener('click', () => {
+      summaryRows.push({
+        id: nextSummaryId++,
+        bank: '',
+        accounts: '',
+        formsYears: '',
+        total: 0,
+        notes: ''
+      });
+      summaryManuallyEdited = true;
+      renderSummary();
+      const inputs = document.querySelectorAll('#summaryBody input[data-field="bank"]');
+      if (inputs.length > 0) inputs[inputs.length - 1].focus();
+    });
+
+    document.getElementById('btnSyncSummary').addEventListener('click', () => {
+      buildSummaryFromRecords(true);
+      showToast('Bank Summary synced from digest.', 'success');
+    });
+
+    document.getElementById('btnCopySummary').addEventListener('click', async () => {
+      if (summaryRows.length === 0) {
+        showToast('No banks in summary to copy.', 'error');
+        return;
+      }
+      const estate = document.getElementById('decedentName').value.trim() || 'IRPS Digest';
+      const lines = [`${estate} - Bank & Asset Summary`];
+      for (const s of summaryRows) {
+        const parts = [`- ${s.bank || 'Unnamed Institution'}`];
+        if (s.accounts) parts.push(`Acct(s): ${s.accounts}`);
+        if (s.formsYears) parts.push(s.formsYears);
+        parts.push(`Total: ${formatCurrency(s.total)}`);
+        if (s.notes) parts.push(`Notes: ${s.notes}`);
+        lines.push(parts.join(' | '));
+      }
+      const text = lines.join('\n');
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        showToast('Bank Summary copied to clipboard!', 'success');
+      } catch (err) {
+        showToast('Could not copy automatically. Try selecting from the table.', 'error');
+      }
+    });
+
+    // Initial render
+    renderLookup();
+    renderDigest();
+    buildSummaryFromRecords(false);
+  </script>
+</body>
+</html>
